@@ -19,6 +19,17 @@ This is source work, not a released Android APK. The Java checks cover stick sel
 
 Follow upstream's Android build guide at [android/README.md](android/README.md). The native packer stage must be built normally; the fake stage is not a playable build. Use a separate test application ID (the upstream `-PnxApp=peanutpad` setting) and make a save backup before testing. Do not uninstall the official app to install a differently signed build.
 
+### Android build metadata repair
+
+The upstream base shipped a translator source lock and generated shader-chain
+headers that no longer matched its checked-in sources. The Android preview
+recomputes the source fingerprint and both chain headers using the upstream
+generators; the native translator still builds from source and must pass
+`xlate_tree.py --check-lib`. This does not refresh the upstream desktop DLLs
+or their fingerprints. Use the upstream desktop release for desktop packing;
+this fork's preview targets on-device preparation. Existing shader caches may
+need rebuilding with the new chain. No translator integrity check was removed.
+
 ## Upstream and licensing
 
 - BananaNative (official upstream): https://git.eden-emu.dev/Wick3dPhant0m/BananaNative, base commit `03effde76d07cdda34e9a2afffc1b47e9e0a52d3`.
