@@ -1637,4 +1637,13 @@
     <string name="res_preset_scene_own">the game\'s own dynamic resolution</string>
     <string name="res_preset_scene_floor">dynamic, at least %1$s</string>
     <string name="res_preset_detail">window %1$s · 3D %2$s</string>
+    <!-- Peanuts-style controller -->
+    <string name="pad_left_stick">Left stick</string>
+    <string name="pad_right_stick">Right stick</string>
+    <string name="pad_fixed">Fixed</string>
+    <string name="pad_floating">Floating</string>
+    <string name="pad_hidden">Hidden</string>
+    <string name="pad_cross_dpad">Cross D-pad</string>
+    <string name="pad_edit_selected">%1$s · %2$d%% · drag or pinch</string>
+    <string name="pad_edit_hint">Drag each control • Pinch to resize</string>
 </resources>

@@ -3,6 +3,13 @@
 Banana Native (the Android launcher in `android/app` and the host it builds, `libnxhost.so`) is based on [nxnative](https://github.com/seedds/nxnative) by seedds,
 which is MIT-licensed ([LICENSE](../LICENSE)).
 
+**Peanuts Native on-screen controls (unofficial fork):** `ControlsPainter.java`, `PadDefaults.java`, and `StickFloat.java` are adapted from
+[Peanuts Native](https://github.com/igawa6/peanuts-native) at commit
+`f96bf82a465bbf9f93af7d937a2ceaf6753ae175` by igawa6 and contributors, with modifications to `TouchControls.java` for BananaNative's native input contract.
+The Peanuts-derived classes and modified combined touch-control class are distributed under GPL-3.0-only (see `android/LICENSE.Peanut-GPL-3.0.txt`).
+Original MIT portions retain their MIT notices. No Peanuts native runtime, network features, or external skin assets are included.
+The Android fork as a whole is distributed under GPL-3.0-only; upstream code under other compatible individual licenses retains those licenses.
+
 **The Android build that includes LSFG is GPL-3.0-or-later.** By default the host links Lossless Scaling frame generation, a C port of
 [Eden](https://git.eden-emu.dev/eden-emu/eden)'s implementation (itself based on [lsfg-vk](https://github.com/PancakeTAS/lsfg-vk)), in
 [`dm/gfx/vk_android/lsfg`](../dm/gfx/vk_android/lsfg/LICENSE.md), licensed GPL-3.0-or-later. An APK or `libnxhost.so` built with it is therefore distributed as a

@@ -1,3 +1,5 @@
+> **Unofficial Peanuts-style gamepad fork:** This source tree adds touch-control UI and floating sticks. See [fork notes](../FORK.md). Upstream release/download links below are the original project, not an APK release of this fork.
+
 <p align="center"><img src="../android/images/logo.svg" alt="Banana Native logo" width="128"></p>
 
 # Banana Native

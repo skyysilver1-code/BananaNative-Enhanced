@@ -187,8 +187,36 @@ static void t_fit(void) {
     vka_fit_rect(2400, 1080, 1920, 1080, 0, 10, 5000, 5000, r); CHECK(r[2] == 960 && r[3] == 540, "below 50 %% reads as 50: %d %d", r[2], r[3]);
     vka_fit_rect(2400, 1080, 1920, 1080, 0, 0, 5000, 5000, r); CHECK(r[2] == 1920 && r[3] == 1080, "0 (unset) reads as 100");
 }
+// TouchControls parks the two floating sticks outside the visible view. This
+// exercises the real host's hit/drive/release path with translated coordinates.
+static void t_parked_sticks(void) {
+    nxin_touch t;
+    nxin_touch_init(&t);
+    t.sw = 1000; t.sh = 500;
+    nxhost_touch_control c[] = {
+        {NXT_STICK, 0, 0, -2.0f, 0.5f, 0.1f, "L"},
+        {NXT_STICK, 0, 1, -4.0f, 0.5f, 0.1f, "R"},
+        {NXT_BUTTON, DM_BTN_A, 0, 0.85f, 0.3f, 0.05f, "A"}
+    };
+    int kept;
+    nxin_touch_set_layout(&t, c, 3, &kept);
+    CHECK(kept == 3, "parked controls accepted");
+    CHECK(nxin_touch_event(&t, AM_DOWN, 1, -2.0f, 0.5f) == 1, "left at centre");
+    CHECK(nxin_touch_event(&t, AM_POINTER_DOWN, 2, -4.0f, 0.5f) == 1, "right at centre");
+    CHECK(nxin_touch_event(&t, AM_POINTER_DOWN, 3, 0.85f, 0.3f) == 1, "face button while both held");
+    nxin_touch_event(&t, AM_MOVE, 1, -1.95f, 0.5f);
+    nxin_touch_event(&t, AM_MOVE, 2, -4.0f, 0.4f);
+    CHECK(t.sx[0] > 0.99f && t.sy[1] > 0.99f && t.pressed[2] == DM_BTN_A, "independent stick and face inputs");
+    nxin_touch_event(&t, AM_POINTER_UP, 1, -1.95f, 0.5f);
+    CHECK(t.sx[0] == 0 && t.sy[1] > 0.99f, "release left without releasing right");
+    nxin_touch_event(&t, AM_CANCEL, 0, 0, 0);
+    CHECK(t.sx[0] == 0 && t.sy[1] == 0 && t.pressed[2] == 0 && t.np == 0, "cancel releases all");
+    CHECK(nxin_touch_event(&t, AM_DOWN, 4, 0.5f, 0.5f) == 2, "ordinary game touchscreen unchanged");
+    nxin_touch_event(&t, AM_CANCEL, 0, 0, 0);
+}
+
 int main(void) {
-    t_map(); t_fit();
+    t_map(); t_fit(); t_parked_sticks();
     t_keys(); t_pad(); t_touch(); t_layout(); t_motion(); t_shake();
     if (fails) { printf("t_android_input: %d failures\n", fails); return 1; }
     printf("t_android_input: ok\n");
