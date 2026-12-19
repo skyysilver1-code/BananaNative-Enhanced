@@ -41,7 +41,32 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends zsh ninja-build python3-fonttools
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
+          # Use the runner SDK if present; do not assume sdkmanager is on PATH.
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$RUNNER_TEMP/android-sdk}}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          mkdir -p "$ANDROID_HOME"
+          sdkmanager="$(command -v sdkmanager || true)"
+          if [ -z "$sdkmanager" ] && [ -d "$ANDROID_HOME/cmdline-tools" ]; then
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)"
+          fi
+          if [ -z "$sdkmanager" ]; then
+            # Official Android Developers download, checked before extraction.
+            zip="$RUNNER_TEMP/android-commandline-tools.zip"
+            curl --fail --show-error --silent --location --retry 3 \
+              https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip -o "$zip"
+            echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $zip" | sha256sum -c -
+            mkdir -p "$RUNNER_TEMP/android-cmdline" "$ANDROID_HOME/cmdline-tools"
+            unzip -q "$zip" -d "$RUNNER_TEMP/android-cmdline"
+            mv "$RUNNER_TEMP/android-cmdline/cmdline-tools" "$ANDROID_HOME/cmdline-tools/pinned"
+            sdkmanager="$ANDROID_HOME/cmdline-tools/pinned/bin/sdkmanager"
+          fi
+          # Accept Android SDK licenses in the ephemeral build runner.
+          set +o pipefail
+          yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses
+          set -o pipefail
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
