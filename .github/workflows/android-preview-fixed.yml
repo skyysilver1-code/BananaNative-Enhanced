@@ -4,7 +4,7 @@ on:
   push:
     branches: [peanuts-pad]
     paths:
-      - '.github/workflows/android-preview.yml'
+      - '.github/workflows/android-preview-fixed.yml'
   workflow_dispatch:
     inputs:
       roster:
@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zsh ninja-build python3-fonttools
+          sudo apt-get install -y --no-install-recommends zsh ninja-build python3-fonttools spirv-tools
           # Use the runner SDK if present; do not assume sdkmanager is on PATH.
           export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$RUNNER_TEMP/android-sdk}}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
@@ -82,6 +82,22 @@ jobs:
           set -euo pipefail
           python3 scripts/fetch_online_deps.py
           zsh android/ondevice/build.sh "$RUNNER_TEMP/pack" all
+      - name: Compile and validate Native FG, UI and FSR shaders
+        run: |
+          set -euo pipefail
+          export GLSLC="$ANDROID_NDK_HOME/shader-tools/linux-x86_64/glslc"
+          export SPIRV_VAL="$(command -v spirv-val)"
+          test -x "$GLSLC"
+          test -x "$SPIRV_VAL"
+          "$GLSLC" --version
+          "$SPIRV_VAL" --version
+          for script in dm/gfx/vk_android/fgmv/spv.py dm/gfx/vk_android/fgui/spv.py dm/gfx/vk_android/fsr/fsr3_zflip_spv.py; do
+            python3 "$script"
+            python3 "$script" --check
+          done
+          test -s dm/gfx/vk_android/vka_fgmv_spv.h
+          test -s dm/gfx/vk_android/vka_fgui_spv.h
+          test -s dm/gfx/vk_android/vka_fsr3_zflip_spv.h
       - name: Build ARM64 preview APK
         run: |
           set -euo pipefail
@@ -107,7 +123,8 @@ jobs:
           grep -F "package: name='dev.nxnative.android.enhanced'" dist/badging.txt
           grep -F "native-code: 'arm64-v8a'" dist/badging.txt
           python3 - "$apk" <<'PY'
-          import sys, zipfile
+          import re, struct, sys, zipfile
+          from pathlib import Path
           with zipfile.ZipFile(sys.argv[1]) as apk:
               assert apk.testzip() is None
               entries = set(apk.namelist())
@@ -115,6 +132,19 @@ jobs:
                           'libSPIRV-Tools-shared.so', 'libnxhost_04007EF01F8AE000.so']
               missing = [n for n in required if 'lib/arm64-v8a/' + n not in entries]
               assert not missing, missing
+              # Check the APK contains the actual validated shader bytes, not only
+              # a native host that was built with its optional FG code disabled.
+              host = apk.read('lib/arm64-v8a/libnxhost_04007EF01F8AE000.so')
+              headers = {'vka_fgmv_spv.h': 14, 'vka_fgui_spv.h': 5, 'vka_fsr3_zflip_spv.h': 1}
+              for name, count in headers.items():
+                  source = (Path('dm/gfx/vk_android') / name).read_text()
+                  arrays = re.findall(r'static const uint32_t (\w+)\[(?:\d+)?\] = \{([^}]*)\};', source)
+                  assert len(arrays) == count, (name, len(arrays), count)
+                  for shader, body in arrays:
+                      words = [int(w, 16) for w in re.findall(r'0x[0-9a-fA-F]+', body)]
+                      assert words and words[0] == 0x07230203, shader
+                      assert struct.pack('<%dI' % len(words), *words) in host, 'Missing embedded shader: ' + shader
+                  print(f'{name}: {count} validated shaders embedded in ARM64 host')
           PY
           printf '%s\n' "$ROSTER" > dist/roster.txt
           printf '%s\n' "$GITHUB_SHA" > dist/source-commit.txt
@@ -146,7 +176,7 @@ jobs:
           cat > notes.md <<NOTES
           Unofficial BananaNative fork with Peanuts-style touch controls, independent floating sticks, a customizable D-pad and individual button layout adjustments.
 
-          Game profiles: $roster. The fortunes-weave selection includes Fire Emblem Fortune's Weave only. Android 13+, ARM64. Real native on-device packer; game dumps are not included.
+          Game profiles: $roster. The fortunes-weave selection includes Fire Emblem Fortune's Weave only. Android 13+, ARM64. Real native on-device packer; game dumps are not included. Native FG, UI and FSR 3.1 depth-flip shaders are compiled, SPIR-V validated and verified inside the packaged ARM64 host.
 
           This is a test-signed, debuggable preview with a separate package ID (dev.nxnative.android.enhanced). No physical-device validation has occurred. Back up saves before testing; future CI builds may have a different certificate and may not install over this preview. Do not uninstall the official app.
 
