@@ -47,23 +47,26 @@ final class ControlsPainter {
         bar.setStrokeJoin(Paint.Join.ROUND);
     }
 
-    // The default dark fill is see-through (56 % at the default opacity of 70 %), a colour stronger (88 %); labels and arrows fade only below 40 %
-    private float fillA(int rgb) { return Math.min(1, (rgb == NONE ? 0.8f : 1.25f) * opacity); }
+    // The default dark fill is see-through (56 % at the default opacity of 70 %), a colour stronger (88 %); labels and arrows fade only below 40 %.
+    // Above 70 % every part ramps to fully solid, so 100 % is opaque: the dark fill, the stick's base and the pressed white included
+    private float solid() { return Math.max(0, Math.min(1, (opacity - 0.7f) / 0.3f)); }
+    private float toward1(float a) { return a + (1 - a) * solid(); }
+    private float fillA(int rgb) { return toward1(Math.min(1, (rgb == NONE ? 0.8f : 1.25f) * opacity)); }
     private float clear() { return Math.min(1, opacity / 0.4f); }
     private static int argb(float a, int rgb) { return Color.argb(Math.round(255 * Math.max(0, Math.min(1, a))), rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255); }
 
     /** A fill with its shadow and the faint edge */
     private void base(int rgb, boolean held) {
         fill.setShader(null);
-        fill.setColor(held ? argb(0.93f * clear(), 0xFFFFFF) : argb(fillA(rgb), rgb == NONE ? DARK : rgb));
+        fill.setColor(held ? argb(toward1(0.93f * clear()), 0xFFFFFF) : argb(fillA(rgb), rgb == NONE ? DARK : rgb));
         fill.setShadowLayer(2.5f * dp, 0, 1.5f * dp, argb(0.42f * Math.min(1, opacity / 0.7f), 0));
         edge.setColor(argb(0.22f * clear(), 0xFFFFFF));
     }
 
-    private int inkFor(int rgb, boolean held) { return held || darkInk(rgb) ? argb(0.95f * clear(), DARK_INK) : argb(0.95f * clear(), 0xFFFFFF); }
+    private int inkFor(int rgb, boolean held) { float a = toward1(0.95f * clear()); return held || darkInk(rgb) ? argb(a, DARK_INK) : argb(a, 0xFFFFFF); }
 
     private boolean skinned() { return skin != PadSkin.DEFAULT && art != null; }
-    /** The pictures follow Opacity as the default fills do (a little stronger: the art is dark) */
+    /** The pictures follow Opacity as the default fills do (a little stronger: the art is dark); fully solid from 80 % */
     private int picAlpha() { return Math.round(255 * Math.max(0, Math.min(1, 1.25f * opacity))); }
 
     /** Draws path's picture in the box w x h centred on (x, y); false when there is none (the caller draws the default look) */
@@ -140,13 +143,13 @@ final class ControlsPainter {
         for (int k = 0; k < 4; k++) {
             if (held[k]) {   // a white dot under the pressed direction's arrow
                 float[] o = rot(0, -m, k);
-                fill.setColor(argb(0.93f * clear(), 0xFFFFFF));
+                fill.setColor(argb(toward1(0.93f * clear()), 0xFFFFFF));
                 c.drawCircle(x + o[0], y + o[1], r * 0.24f, fill);
             }
             float[] a = rot(-s, -m + s * 0.5f, k), b = rot(0, -m - s * 0.5f, k), d = rot(s, -m + s * 0.5f, k);
             path.reset();
             path.moveTo(x + a[0], y + a[1]); path.lineTo(x + b[0], y + b[1]); path.lineTo(x + d[0], y + d[1]);
-            bar.setColor(held[k] ? argb(0.95f * clear(), DARK_INK) : inkFor(rgb, false));
+            bar.setColor(held[k] ? argb(toward1(0.95f * clear()), DARK_INK) : inkFor(rgb, false));
             c.drawPath(path, bar);
         }
     }
@@ -170,13 +173,13 @@ final class ControlsPainter {
             if (held[d]) {   // the arm from past the middle to its end, white
                 float[] p = rot(-a, -r, d), q = rot(a, -a * 0.9f, d);
                 rect.set(x + Math.min(p[0], q[0]), y + Math.min(p[1], q[1]), x + Math.max(p[0], q[0]), y + Math.max(p[1], q[1]));
-                fill.setColor(argb(0.93f * clear(), 0xFFFFFF));
+                fill.setColor(argb(toward1(0.93f * clear()), 0xFFFFFF));
                 c.drawRoundRect(rect, k, k, fill);
             }
             float[] p = rot(-s, -m + s * 0.5f, d), b = rot(0, -m - s * 0.5f, d), q = rot(s, -m + s * 0.5f, d);
             arm.reset();
             arm.moveTo(x + p[0], y + p[1]); arm.lineTo(x + b[0], y + b[1]); arm.lineTo(x + q[0], y + q[1]);
-            bar.setColor(held[d] ? argb(0.95f * clear(), DARK_INK) : inkFor(rgb, false));
+            bar.setColor(held[d] ? argb(toward1(0.95f * clear()), DARK_INK) : inkFor(rgb, false));
             c.drawPath(arm, bar);
         }
     }
@@ -196,9 +199,9 @@ final class ControlsPainter {
             picture(c, PadSkin.stickCap(held), x + sx * r * PadSkin.TRAVEL, y - sy * r * PadSkin.TRAVEL, k, k);
             return;
         }
-        float kr = r * 0.52f, kx = x + sx * r * 0.5f, ky = y - sy * r * 0.5f, a = 0.95f * clear();
+        float kr = r * 0.52f, kx = x + sx * r * 0.5f, ky = y - sy * r * 0.5f, a = toward1(0.95f * clear());
         base(rgb, false);
-        fill.setColor(argb(fillA(rgb) * 0.7f, rgb == NONE ? DARK : rgb));
+        fill.setColor(argb(toward1(fillA(rgb) * 0.7f), rgb == NONE ? DARK : rgb));
         c.drawCircle(x, y, r, fill);
         c.drawCircle(x, y, r, edge);
         int top, bottom;

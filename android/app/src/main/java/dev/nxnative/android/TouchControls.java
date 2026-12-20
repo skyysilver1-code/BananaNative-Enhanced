@@ -92,8 +92,13 @@ final class TouchControls extends View {
     private float lastX, lastY, pinchD0, pinchS0, downX, downY;
     private int tapI = -1;         // the control under the first touch of the editor: a tap without a drag hides or shows it (TouchHidden)
     private boolean moved;         // the touch moved past the tap slop: it drags the group, no tap
-    private final RectF[] tool = new RectF[5];   // the editor's buttons: Top, Centre, Bottom, Reset, Done
-    private static final String[] TOOL = {"Top", "Centre", "Bottom", "Reset", "Done"};
+    private final RectF[] tool = new RectF[6];   // the editor's buttons: Top, Centre, Bottom, Reset, Snap, Done
+    private static final String[] TOOL = {"Top", "Centre", "Bottom", "Reset", "Snap", "Done"};
+    private static final int TOOL_SNAP = 4, TOOL_DONE = 5;
+    // Snap (PadSnap): the dragged control's centre as the finger moved it, and the lines it sits on now (NaN: none), drawn while it is dragged
+    private boolean snapOn;
+    private float rawX, rawY, guideX = Float.NaN, guideY = Float.NaN;
+    private final float[] snapT = new float[2 * MAX + 1], snapG = new float[1];
 
     private final long[] pressed = new long[MAX], prev = new long[MAX];
     private final float[] sticks = new float[4];
@@ -121,6 +126,7 @@ final class TouchControls extends View {
         scale = scale(c, game);
         haptics = haptics(c, game);
         shown = prefs().getBoolean("shown", true);
+        snapOn = prefs().getBoolean("edit_snap", true);
         readPadStyle();
         line.setStyle(Paint.Style.STROKE);
         text.setTextAlign(Paint.Align.CENTER);
@@ -200,7 +206,7 @@ final class TouchControls extends View {
     private static boolean crossDpad(Context c, String titleId) {
         return OwnSetting.bool(store(c), "cross_dpad", titleId, true);
     }
-    /** The button style (PadSkin): the default vector look, Xbox, Xbox with the classic Back / Start, PlayStation */
+    /** The button style (PadSkin): the default vector look, Xbox, Xbox with the classic Back / Start, PlayStation, Switch 2 (graphite) */
     static int buttonSkin(Context c, String titleId) { return PadSkin.style(OwnSetting.num(store(c), "button_skin", titleId, PadSkin.DEFAULT)); }
     private void readPadStyle() {
         for (int i = 0; i < 2; i++) stickModes[i] = stickMode(getContext(), game, i);
@@ -245,9 +251,10 @@ final class TouchControls extends View {
         TextView st = new TextView(c);
         st.setText(dev.nxnative.android.R.string.pad_button_style);
         box.addView(st);
-        RadioGroup sg = new RadioGroup(c);   // vertical: four names do not fit across a phone held upright
+        RadioGroup sg = new RadioGroup(c);   // vertical: the names do not fit across a phone held upright
         int[] styles = {dev.nxnative.android.R.string.pad_style_default, dev.nxnative.android.R.string.pad_style_xbox,
-                dev.nxnative.android.R.string.pad_style_xbox_classic, dev.nxnative.android.R.string.pad_style_playstation};
+                dev.nxnative.android.R.string.pad_style_xbox_classic, dev.nxnative.android.R.string.pad_style_playstation,
+                dev.nxnative.android.R.string.pad_style_switch2};
         for (int j = 0; j < styles.length; j++) {
             RadioButton rb = new RadioButton(c);
             rb.setId(4300 + j); rb.setText(styles[j]); sg.addView(rb);
@@ -576,6 +583,8 @@ final class TouchControls extends View {
                 dragG = -1; dragI = controlAt(x, y);
                 if (dragI < 0 && x >= picX * getWidth() && x <= (picX + picW) * getWidth() && y >= picY * getHeight() && y <= (picY + picH) * getHeight()) dragG = GROUPS;
                 dragId = id; lastX = x; lastY = y; downX = x; downY = y; moved = false; tapI = dragI;
+                if (dragI >= 0) { rawX = cx[dragI]; rawY = cy[dragI]; }
+                guideX = Float.NaN; guideY = Float.NaN;
                 invalidate();
                 return true;
             }
@@ -596,10 +605,21 @@ final class TouchControls extends View {
                 }
                 if (pinchId >= 0) {
                     int q = e.findPointerIndex(pinchId);
-                    if (q >= 0 && pinchD0 > 0) csc[dragI] = Math.max(0.5f, Math.min(2f, pinchS0 * (float) Math.hypot(mx - e.getX(q), my - e.getY(q)) / pinchD0));
+                    if (q >= 0 && pinchD0 > 0) {
+                        float sc = Math.max(0.5f, Math.min(2f, pinchS0 * (float) Math.hypot(mx - e.getX(q), my - e.getY(q)) / pinchD0));
+                        csc[dragI] = snapOn ? PadSnap.scale(sc) : sc;
+                    }
                 } else if (dragI >= 0) {
-                    float dx = PadDefaults.clamp(cx[dragI] + mx - lastX, r[dragI], getWidth()) - cx[dragI];
-                    float dy = PadDefaults.clamp(cy[dragI] + my - lastY, r[dragI], getHeight()) - cy[dragI];
+                    float tx = cx[dragI] + mx - lastX, ty = cy[dragI] + my - lastY;
+                    if (snapOn) {   // onto another control's line (or its mirror, or the middle) within 10 units, else a 5-unit grid
+                        rawX += mx - lastX; rawY += my - lastY;
+                        boolean had = !Float.isNaN(guideX) || !Float.isNaN(guideY);
+                        tx = PadSnap.axis(rawX, snapT, PadSnap.targets(cx, n, dragI, getWidth(), true, snapT), 10 * u, 5 * u, snapG); guideX = snapG[0];
+                        ty = PadSnap.axis(rawY, snapT, PadSnap.targets(cy, n, dragI, getHeight(), false, snapT), 10 * u, 5 * u, snapG); guideY = snapG[0];
+                        if (haptics && !had && (!Float.isNaN(guideX) || !Float.isNaN(guideY))) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                    float dx = PadDefaults.clamp(tx, r[dragI], getWidth()) - cx[dragI];
+                    float dy = PadDefaults.clamp(ty, r[dragI], getHeight()) - cy[dragI];
                     cdx[dragI] += dx / u; cdy[dragI] += dy / u;
                 } else {
                     float fx = getWidth() * (1 - picW), fy = getHeight() * (1 - picH);
@@ -612,13 +632,13 @@ final class TouchControls extends View {
             }
             case MotionEvent.ACTION_POINTER_UP:
                 if (id == pinchId) { pinchId = -1; moved = true; }
-                else if (id == dragId) { dragI = -1; dragG = -1; dragId = -1; pinchId = -1; }
+                else if (id == dragId) { dragI = -1; dragG = -1; dragId = -1; pinchId = -1; guideX = Float.NaN; guideY = Float.NaN; }
                 return true;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 if (act == MotionEvent.ACTION_UP && !moved && tapI >= 0) toggleHidden(tapI);
                 if (dragG == GROUPS) { placeX = snapEnd(placeX); placeY = snapEnd(placeY); relayout(); }
-                dragI = -1; dragG = -1; dragId = -1; pinchId = -1; tapI = -1;
+                dragI = -1; dragG = -1; dragId = -1; pinchId = -1; tapI = -1; guideX = Float.NaN; guideY = Float.NaN;
                 saveLayout(); invalidate();
                 return true;
             default:
@@ -647,6 +667,7 @@ final class TouchControls extends View {
         if (haptics) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         if (k <= 2) { placeY = k * 0.5f; relayout(); saveLayout(); }
         else if (k == 3) resetLayout();
+        else if (k == TOOL_SNAP) { snapOn = !snapOn; prefs().edit().putBoolean("edit_snap", snapOn).commit(); Native.note("on-screen controls: editor snap " + (snapOn ? "on" : "off")); }
         else { endEditLayout(); Native.note("on-screen controls: layout kept for screen " + prof + (custom() ? "" : " (the automatic one)")); }
         invalidate();
     }
@@ -828,19 +849,25 @@ final class TouchControls extends View {
         if (dragI >= 0 && dragI < n) {
             line.setColor(Color.argb(255, 255, 210, 60));
             c.drawCircle(cx[dragI], cy[dragI], r[dragI] + 5 * u, line);
+            line.setColor(Color.argb(220, 80, 220, 255));   // Snap's guides: the lines the dragged control sits on
+            if (!Float.isNaN(guideX)) c.drawLine(guideX, 0, guideX, h, line);
+            if (!Float.isNaN(guideY)) c.drawLine(0, guideY, w, guideY, line);
         }
-        float bw = 74 * u, bh = 34 * u, gap = 8 * u, x = (w - (TOOL.length * bw + (TOOL.length - 1) * gap)) / 2, y = 14 * u;
-        text.setTextSize(15 * u);
+        float gap = 8 * u, bw = Math.min(74 * u, (w - 16 * u - (TOOL.length - 1) * gap) / TOOL.length), bh = 34 * u,
+                x = (w - (TOOL.length * bw + (TOOL.length - 1) * gap)) / 2, y = 14 * u;
+        text.setTextSize(Math.min(15 * u, bw * 0.2f));
+        String[] names = Tx.arr(dev.nxnative.android.R.array.arr_touch_tool);   // Top, Centre, Bottom, Reset, Done (translated); Snap between the last two
         for (int k = 0; k < TOOL.length; k++, x += bw + gap) {
             if (tool[k] == null) tool[k] = new RectF();
             tool[k].set(x, y, x + bw, y + bh);
-            boolean cur = k <= 2 && Math.abs(placeY - k * 0.5f) < 0.01f;
-            fill.setColor(k == 4 ? Color.argb(230, 255, 210, 60) : cur ? Color.argb(230, 255, 255, 255) : Color.argb(200, 40, 40, 40));
+            boolean cur = k <= 2 ? Math.abs(placeY - k * 0.5f) < 0.01f : k == TOOL_SNAP && snapOn;
+            fill.setColor(k == TOOL_DONE ? Color.argb(230, 255, 210, 60) : cur ? Color.argb(230, 255, 255, 255) : Color.argb(200, 40, 40, 40));
             c.drawRoundRect(tool[k], 8 * u, 8 * u, fill);
             line.setColor(Color.argb(220, 255, 255, 255));
             c.drawRoundRect(tool[k], 8 * u, 8 * u, line);
-            text.setColor(k == 4 || cur ? Color.BLACK : Color.WHITE);
-            c.drawText(Tx.arr(dev.nxnative.android.R.array.arr_touch_tool)[k], tool[k].centerX(), tool[k].centerY() - (text.descent() + text.ascent()) / 2, text);
+            text.setColor(k == TOOL_DONE || cur ? Color.BLACK : Color.WHITE);
+            String label = k == TOOL_SNAP ? Tx.s(dev.nxnative.android.R.string.pad_snap) : names[k == TOOL_DONE ? 4 : k];
+            c.drawText(label, tool[k].centerX(), tool[k].centerY() - (text.descent() + text.ascent()) / 2, text);
         }
         text.setTextSize(13 * u);
         text.setColor(Color.argb(230, 255, 255, 255));

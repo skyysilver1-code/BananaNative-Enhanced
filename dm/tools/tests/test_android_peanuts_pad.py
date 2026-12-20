@@ -16,7 +16,7 @@ class PeanutsPadTest(unittest.TestCase):
     def test_routing_and_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.run(['javac', '-Xlint:all', '-Werror', '-d', tmp,
-                            str(SRC/'PadDefaults.java'), str(SRC/'StickFloat.java'), str(TEST)], check=True)
+                            str(SRC/'PadDefaults.java'), str(SRC/'StickFloat.java'), str(SRC/'PadSnap.java'), str(TEST)], check=True)
             result = subprocess.run(['java','-cp',tmp,'dev.nxnative.android.PeanutsPadJvmTest'],
                                     check=True, capture_output=True, text=True)
             self.assertEqual(result.stdout.strip(), 'ok')
@@ -30,7 +30,7 @@ class PeanutsPadTest(unittest.TestCase):
             lines = result.stdout.split()
             self.assertEqual(lines[-1], 'ok')
             paths = lines[:-1]
-            self.assertEqual(len(paths), 72)
+            self.assertEqual(len(paths), 96)
             for p in paths:
                 f = ASSETS / p
                 self.assertTrue(f.is_file(), p)

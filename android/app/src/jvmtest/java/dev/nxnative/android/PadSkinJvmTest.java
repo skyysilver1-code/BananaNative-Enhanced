@@ -22,6 +22,10 @@ public final class PadSkinJvmTest {
         check(PadSkin.dpadFull(true, true, false, false).endsWith("/up_right.png"), "diagonal");
         check(PadSkin.dpadFull(true, false, true, true).endsWith("/left.png"), "opposites cancel");
         check(PadSkin.dpadArm(3, true).equals("padskin/dpad/left_pressed.png"), "arm");
+        check(PadSkin.button(PadSkin.SWITCH2, "a", false).equals("padskin/switch2/a.png"), "switch 2 shows its own letters");
+        check(PadSkin.button(PadSkin.SWITCH2, "zr", true).equals("padskin/switch2/zr_pressed.png"), "switch 2 zr pressed");
+        check(PadSkin.aspect(PadSkin.SWITCH2, "l") == 2f && PadSkin.aspect(PadSkin.SWITCH2, "minus") == 1f, "switch 2 aspects");
+        check(PadSkin.style(5) == PadSkin.DEFAULT, "past the last style");
         for (String p : PadSkin.all()) System.out.println(p);
         System.out.println("ok");
     }

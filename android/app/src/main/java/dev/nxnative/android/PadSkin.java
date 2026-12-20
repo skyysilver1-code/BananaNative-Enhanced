@@ -7,11 +7,12 @@ package dev.nxnative.android;
  *
  * The face buttons follow their position, as a physical Xbox or PlayStation pad does on a Switch game: the right button (the game's A) shows Xbox B / Circle,
  * the bottom one (B) Xbox A / Cross, the top one (X) Xbox Y / Triangle, the left one (Y) Xbox X / Square. − and + show Back and Start (Select and Start).
+ * Switch 2 (graphite) shows each button's own letter. Every style shares the D-pad and stick pictures (dpad/, dpad_full/, stick/).
  */
 final class PadSkin {
     private PadSkin() {}
 
-    static final int DEFAULT = 0, XBOX = 1, XBOX_CLASSIC = 2, PLAYSTATION = 3, COUNT = 4;
+    static final int DEFAULT = 0, XBOX = 1, XBOX_CLASSIC = 2, PLAYSTATION = 3, SWITCH2 = 4, COUNT = 5;
     static final String DIR = "padskin/";
 
     /** A stored value, or the default for one this build does not know */
@@ -33,10 +34,14 @@ final class PadSkin {
                 String n = playstation(key);
                 return n == null ? null : pick("playstation", n, pressed);
             }
+            case SWITCH2:
+                return SWITCH2_KEYS.contains(key) ? pick("switch2", key, pressed) : null;
             default:
                 return null;
         }
     }
+
+    private static final java.util.List<String> SWITCH2_KEYS = java.util.Arrays.asList("a", "b", "x", "y", "l", "r", "zl", "zr", "l3", "r3", "minus", "plus");
 
     private static String xbox(String key) {
         switch (key) {

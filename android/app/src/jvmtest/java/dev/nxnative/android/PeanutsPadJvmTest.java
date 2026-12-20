@@ -37,6 +37,19 @@ public final class PeanutsPadJvmTest {
             for(int i=0;i<15;i++) check(Float.isFinite(dx[i]) && Float.isFinite(dy[i]) && dx[i]-dr[i]>=-0.001f && dy[i]-dr[i]>=-0.001f &&
                     dx[i]+dr[i]<=dims[0]+0.001f && dy[i]+dr[i]<=dims[1]+0.001f,"control in bounds "+i);
         }
+        // Snap: onto another control's line (or its mirror, or the middle) within reach, else the grid
+        float[] cxs = {100, 300, 700}, t = new float[7], g = new float[1];
+        int k = PadSnap.targets(cxs, 3, 0, 1000, true, t);
+        check(k == 5, "middle + two others mirrored");
+        near(PadSnap.axis(306, t, k, 10, 5, g), 300); near(g[0], 300);
+        near(PadSnap.axis(696, t, k, 10, 5, g), 700);
+        near(PadSnap.axis(305, new float[] {700, 300}, 2, 10, 5, g), 300);   // the nearest line wins
+        near(PadSnap.axis(507, t, k, 10, 5, g), 500); near(g[0], 500);     // the middle
+        near(PadSnap.axis(152, t, k, 10, 5, g), 150); check(Float.isNaN(g[0]), "grid, no guide");
+        near(PadSnap.axis(152, t, k, 10, 0, g), 152);
+        k = PadSnap.targets(cxs, 3, 1, 1000, false, t);
+        check(k == 3, "no mirror on the vertical axis");
+        near(PadSnap.scale(1.234f), 1.25f); near(PadSnap.scale(0.97f), 0.95f);
         System.out.println("ok");
     }
 }

@@ -33,10 +33,16 @@ need rebuilding with the new chain. No translator integrity check was removed.
 ## Button styles
 
 Settings › On-screen controls look (and the in-game Controls panel) has a Button style row: Default (the vector look), Xbox, Xbox with the classic
-Back / Start, or PlayStation. The pictures are in `android/app/src/main/assets/padskin/` (supplied by the fork's owner for this project); `PadSkin.java`
+Back / Start, PlayStation, or Switch 2 (graphite, each button's own letter; the D-pad and sticks share one set of pictures). The pictures are in `android/app/src/main/assets/padskin/` (supplied by the fork's owner for this project); `PadSkin.java`
 maps each control to its picture and `PadSkinArt.java` loads them. Face buttons follow position, as a physical pad does on a Switch game: the right button
 (the game's A) shows Xbox B / Circle, the bottom one (B) Xbox A / Cross. The Cross D-pad setting draws the whole D-pad (with diagonals); off, four separate
 arms. `test_android_peanuts_pad.py` checks the mapping and that every picture named is shipped.
+
+Opacity reaches fully solid at 100 % in every style: above 70 % the default look's fills, stick base and pressed white ramp to opaque (before, 100 % still
+drew the dark fill at 80 % and the stick base at 56 %); the pictures are solid from 80 %.
+
+The layout editor's Snap button (on by default, kept between sessions) pulls a dragged control's centre onto another control's line, its mirror on the other
+side of the screen or the screen's middle within 10 units, showing a guide line, else onto a 5-unit grid; a pinch keeps sizes in 5 % steps (`PadSnap.java`).
 
 ## Signing and versions
 
