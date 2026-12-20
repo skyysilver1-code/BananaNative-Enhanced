@@ -5,6 +5,7 @@ on:
     branches: [peanuts-pad]
     paths:
       - '.github/workflows/android-preview-fixed.yml'
+      - 'android/enhanced-release.txt'
   workflow_dispatch:
     inputs:
       roster:
@@ -29,10 +30,43 @@ jobs:
       ROSTER: ${{ inputs.roster || 'fortunes-weave' }}
       NDK_VERSION: '28.2.13676358'
       CMAKE_VERSION: '3.22.1'
+      # The permanent Enhanced signing certificate (SHA-256). Every release is signed with this one key, so each installs over the one before it.
+      # The key itself is only in the repository's Actions secrets ENHANCED_KEYSTORE_B64 and ENHANCED_KEYSTORE_PASSWORD (and the owner's offline backup).
+      EXPECTED_CERT_SHA256: 'e48e4559eb0a1fbbe80930e96ca5f52e09846f3f42d5f0e147be93f2a424398f'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1; same pin as upstream
         with:
           persist-credentials: false
+      - name: Check the signing key secrets and the release version
+        env:
+          KEYSTORE_B64: ${{ secrets.ENHANCED_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ENHANCED_KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ]; then
+            echo "::error::The signing key secrets ENHANCED_KEYSTORE_B64 and ENHANCED_KEYSTORE_PASSWORD are not set (Settings > Secrets and variables > Actions). Without them the APK would not install over the previous release, so nothing is built."
+            exit 1
+          fi
+          version="$(sed -n 's/^version=//p' android/enhanced-release.txt)"
+          code="$(sed -n 's/^code=//p' android/enhanced-release.txt)"
+          python3 - "$version" "$code" <<'PY'
+          import re, sys
+          version, code = sys.argv[1], sys.argv[2]
+          assert re.fullmatch(r'\d+\.\d+\.\d+-preview', version), 'version must be X.Y.Z-preview, not ' + repr(version)
+          assert re.fullmatch(r'[1-9]\d*', code), 'code must be a positive whole number, not ' + repr(code)
+          parts = version.split('-')[0].split('.') + [code]
+          for p in parts:
+              assert not set(p) & set('268'), f'{p} contains 2, 6 or 8'
+              assert p != '13', '13 is skipped'
+          print(f'version {version}, code {code}')
+          PY
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release v$version already exists: raise version and code in android/enhanced-release.txt."
+            exit 1
+          fi
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+          echo "APP_CODE=$code" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0; same pin as upstream
         with:
           dotnet-version: '10.0.x'
@@ -98,7 +132,11 @@ jobs:
           test -s dm/gfx/vk_android/vka_fgmv_spv.h
           test -s dm/gfx/vk_android/vka_fgui_spv.h
           test -s dm/gfx/vk_android/vka_fsr3_zflip_spv.h
-      - name: Build ARM64 preview APK
+      - name: Build ARM64 preview APK, signed with the permanent key
+        env:
+          KEYSTORE_B64: ${{ secrets.ENHANCED_KEYSTORE_B64 }}
+          NX_SIGN_PASS: ${{ secrets.ENHANCED_KEYSTORE_PASSWORD }}
+          NX_SIGN_ALIAS: enhanced
         run: |
           set -euo pipefail
           case "$ROSTER" in
@@ -106,10 +144,15 @@ jobs:
             all) games=() ;;
             *) exit 1 ;;
           esac
+          # The key is written only for this step, outside the checkout, and removed afterwards
+          export NX_SIGN_STORE="$RUNNER_TEMP/enhanced-signing.p12"
+          trap 'rm -f "$NX_SIGN_STORE"' EXIT
+          (umask 077; printf '%s' "$KEYSTORE_B64" | base64 -d > "$NX_SIGN_STORE")
+          unset KEYSTORE_B64
           cd android/app
           ./gradlew --no-daemon -PnxPackEngine=native "-PnxPackStage=$RUNNER_TEMP/pack/stage" \
-            -PnxApp=enhanced '-PnxLabel=Banana Native Enhanced' \
-            "-PnxVersion=0.1.${GITHUB_RUN_NUMBER}-preview" "-PnxVersionCode=$GITHUB_RUN_NUMBER" \
+            -PnxApp=enhanced '-PnxLabel=Banana Native Enhanced' -PnxSigned=true \
+            "-PnxVersion=$APP_VERSION" "-PnxVersionCode=$APP_CODE" \
             -PnxReleaseKind=preview "${games[@]}" apk
       - name: Verify APK contents, application ID, signature and hash
         run: |
@@ -119,8 +162,10 @@ jobs:
           apk=dist/BananaNative-Enhanced-arm64.apk
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk" | tee dist/signature.txt
+          # Signed with the permanent key and nothing else, or the release would not install over the previous one
+          test "$(grep 'certificate SHA-256 digest:' dist/signature.txt | awk '{print $NF}' | sort -u)" = "$EXPECTED_CERT_SHA256"
           "$tools/aapt" dump badging "$apk" > dist/badging.txt
-          grep -F "package: name='dev.nxnative.android.enhanced'" dist/badging.txt
+          grep -F "package: name='dev.nxnative.android.enhanced' versionCode='$APP_CODE' versionName='$APP_VERSION'" dist/badging.txt
           grep -F "native-code: 'arm64-v8a'" dist/badging.txt
           python3 - "$apk" <<'PY'
           import re, struct, sys, zipfile
@@ -147,6 +192,7 @@ jobs:
                   print(f'{name}: {count} validated shaders embedded in ARM64 host')
           PY
           printf '%s\n' "$ROSTER" > dist/roster.txt
+          printf '%s\n' "$APP_VERSION" > dist/version.txt
           printf '%s\n' "$GITHUB_SHA" > dist/source-commit.txt
           (cd dist && sha256sum BananaNative-Enhanced-arm64.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2; same pin as upstream
@@ -171,14 +217,18 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name android-preview --dir dist
           (cd dist && sha256sum -c SHA256SUMS.txt)
           test "$(cat dist/source-commit.txt)" = "$GITHUB_SHA"
-          tag="v0.1.${GITHUB_RUN_NUMBER}-preview"
+          tag="v$(cat dist/version.txt)"
           roster="$(cat dist/roster.txt)"
           cat > notes.md <<NOTES
           Unofficial BananaNative fork with Peanuts-style touch controls, independent floating sticks, a customizable D-pad and individual button layout adjustments.
 
           Game profiles: $roster. The fortunes-weave selection includes Fire Emblem Fortune's Weave only. Android 13+, ARM64. Real native on-device packer; game dumps are not included. Native FG, UI and FSR 3.1 depth-flip shaders are compiled, SPIR-V validated and verified inside the packaged ARM64 host.
 
-          This is a test-signed, debuggable preview with a separate package ID (dev.nxnative.android.enhanced). No physical-device validation has occurred. Back up saves before testing; future CI builds may have a different certificate and may not install over this preview. Do not uninstall the official app.
+          Signed with the permanent BananaNative Enhanced key (certificate SHA-256 e48e4559eb0a1fbbe80930e96ca5f52e09846f3f42d5f0e147be93f2a424398f). Later releases signed with the same key install over this one and keep its data. Releases up to v0.1.3-preview were signed with throwaway keys, so this one cannot install over them: back up saves, uninstall the old Enhanced preview, then install this one (once). The official Banana Native app is a separate app; leave it installed.
+
+          Button style (Settings > On-screen controls look, or the in-game Controls panel): Default, Xbox, Xbox with classic Back / Start, or PlayStation pictures for the face buttons, shoulders, Start / Select, D-pad and sticks.
+
+          This is a debuggable preview with a separate package ID (dev.nxnative.android.enhanced). No physical-device validation has occurred.
 
           Source commit: $GITHUB_SHA. Source and upstream license notices are in this repository; the matching source archive is attached automatically by GitHub. SHA256SUMS.txt and signature.txt are provided for integrity checks.
           NOTES

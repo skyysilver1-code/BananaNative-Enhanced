@@ -1,0 +1,5 @@
+# The next BananaNative Enhanced preview. .github/workflows/android-preview-fixed.yml reads this file and builds and releases v<version> when it changes
+# (or by hand from Actions). Raise both lines for each release: Android installs an update only over a lower code. The workflow refuses a version or
+# code with the digits 2, 6 or 8 or a part equal to 13, and a version whose release already exists.
+version=0.1.4-preview
+code=4
