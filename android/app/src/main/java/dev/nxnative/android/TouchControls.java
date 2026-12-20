@@ -174,7 +174,7 @@ final class TouchControls extends View {
 
     // ---- The controls' look: the main screen's defaults (Settings › On-screen controls look, and the Show / hide button row), then each game's own values (its Game
     // settings › On-screen controls look, the in-game panel's Controls rows), "<key>@<title ID>" in this file. titleId null: the defaults ----
-    static final String[] LOOK_KEYS = {"opacity", "scale", "haptics", "log", "button", "stick_mode_l", "stick_mode_r", "cross_dpad"};
+    static final String[] LOOK_KEYS = {"opacity", "scale", "haptics", "log", "button", "stick_mode_l", "stick_mode_r", "cross_dpad", "button_skin"};
     private static String lookKey(String key, String titleId) { return OwnSetting.key(key, titleId); }
     private static SharedPreferences file(Context c) { return Prefs.open(c, "touch_controls"); }
     private static OwnSetting.Store store(Context c) { return Prefs.store(file(c)); }
@@ -200,9 +200,15 @@ final class TouchControls extends View {
     private static boolean crossDpad(Context c, String titleId) {
         return OwnSetting.bool(store(c), "cross_dpad", titleId, true);
     }
+    /** The button style (PadSkin): the default vector look, Xbox, Xbox with the classic Back / Start, PlayStation */
+    static int buttonSkin(Context c, String titleId) { return PadSkin.style(OwnSetting.num(store(c), "button_skin", titleId, PadSkin.DEFAULT)); }
     private void readPadStyle() {
         for (int i = 0; i < 2; i++) stickModes[i] = stickMode(getContext(), game, i);
         crossDpad = crossDpad(getContext(), game);
+        int skin = buttonSkin(getContext(), game);
+        if (skin != painter.skin && painter.art != null) painter.art.clear();   // another style: let go of the old pictures
+        if (skin != PadSkin.DEFAULT && painter.art == null) painter.art = new PadSkinArt(getContext().getAssets());
+        painter.skin = skin;
     }
 
     // Available both in Settings and the game's Controls panel. These options
@@ -236,6 +242,23 @@ final class TouchControls extends View {
             if (refresh != null) refresh.run();
         });
         box.addView(cross);
+        TextView st = new TextView(c);
+        st.setText(dev.nxnative.android.R.string.pad_button_style);
+        box.addView(st);
+        RadioGroup sg = new RadioGroup(c);   // vertical: four names do not fit across a phone held upright
+        int[] styles = {dev.nxnative.android.R.string.pad_style_default, dev.nxnative.android.R.string.pad_style_xbox,
+                dev.nxnative.android.R.string.pad_style_xbox_classic, dev.nxnative.android.R.string.pad_style_playstation};
+        for (int j = 0; j < styles.length; j++) {
+            RadioButton rb = new RadioButton(c);
+            rb.setId(4300 + j); rb.setText(styles[j]); sg.addView(rb);
+        }
+        sg.check(4300 + buttonSkin(c, titleId));
+        sg.setOnCheckedChangeListener((g, id) -> {
+            if (id < 4300 || id >= 4300 + styles.length) return;
+            file(c).edit().putInt(lookKey("button_skin", titleId), id - 4300).commit();
+            if (refresh != null) refresh.run();
+        });
+        box.addView(sg);
     }
 
     /** The in-game panel's switch: kept (the running game's own value), and applied at once */

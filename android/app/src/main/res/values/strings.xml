@@ -1644,6 +1644,11 @@
     <string name="pad_floating">Floating</string>
     <string name="pad_hidden">Hidden</string>
     <string name="pad_cross_dpad">Cross D-pad</string>
+    <string name="pad_button_style">Button style</string>
+    <string name="pad_style_default">Default</string>
+    <string name="pad_style_xbox">Xbox</string>
+    <string name="pad_style_xbox_classic">Xbox (classic Back / Start)</string>
+    <string name="pad_style_playstation">PlayStation</string>
     <string name="pad_edit_selected">%1$s · %2$d%% · drag or pinch</string>
     <string name="pad_edit_hint">Drag each control • Pinch to resize</string>
 </resources>

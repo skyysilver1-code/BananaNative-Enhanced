@@ -7,7 +7,7 @@ which is MIT-licensed ([LICENSE](../LICENSE)).
 [Peanuts Native](https://github.com/igawa6/peanuts-native) at commit
 `f96bf82a465bbf9f93af7d937a2ceaf6753ae175` by igawa6 and contributors, with modifications to `TouchControls.java` for BananaNative's native input contract.
 The Peanuts-derived classes and modified combined touch-control class are distributed under GPL-3.0-only (see `android/LICENSE.Peanut-GPL-3.0.txt`).
-Original MIT portions retain their MIT notices. No Peanuts native runtime, network features, or external skin assets are included.
+Original MIT portions retain their MIT notices. No Peanuts native runtime, network features, or Peanuts skin assets are included. The button style pictures in `android/app/src/main/assets/padskin/` were supplied by the Enhanced fork's owner for this project.
 The Android fork as a whole is distributed under GPL-3.0-only; upstream code under other compatible individual licenses retains those licenses.
 
 **The Android build that includes LSFG is GPL-3.0-or-later.** By default the host links Lossless Scaling frame generation, a C port of

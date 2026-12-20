@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from Peanuts Native, igawa6 and contributors, ControlsPainter.java.
 // Original source: https://github.com/igawa6/peanuts-native
-// Skin loading removed; default vector controls only.
+// Skin loading removed; default vector controls, or the button style's pictures (PadSkin, PadSkinArt).
 package dev.nxnative.android;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -31,6 +32,10 @@ final class ControlsPainter {
     private final Path path = new Path();
     private final float dp;
     float opacity = 0.7f;
+    /** The button style (PadSkin) and its pictures; DEFAULT or no art: the vector look */
+    int skin = PadSkin.DEFAULT;
+    PadSkinArt art;
+    private final Paint pic = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     ControlsPainter(float dp) {
         this.dp = dp;
         edge.setStyle(Paint.Style.STROKE);
@@ -57,8 +62,27 @@ final class ControlsPainter {
 
     private int inkFor(int rgb, boolean held) { return held || darkInk(rgb) ? argb(0.95f * clear(), DARK_INK) : argb(0.95f * clear(), 0xFFFFFF); }
 
+    private boolean skinned() { return skin != PadSkin.DEFAULT && art != null; }
+    /** The pictures follow Opacity as the default fills do (a little stronger: the art is dark) */
+    private int picAlpha() { return Math.round(255 * Math.max(0, Math.min(1, 1.25f * opacity))); }
+
+    /** Draws path's picture in the box w x h centred on (x, y); false when there is none (the caller draws the default look) */
+    private boolean picture(Canvas c, String path, float x, float y, float w, float h) {
+        if (path == null) return false;
+        Bitmap b = art.get(path, Math.round(Math.max(w, h)));
+        if (b == null) return false;
+        pic.setAlpha(picAlpha());
+        rect.set(x - w / 2, y - h / 2, x + w / 2, y + h / 2);
+        c.drawBitmap(b, null, rect, pic);
+        return true;
+    }
+
     /** A round button, or a shoulder's pill (2r wide, 1.24r high); id the control's (its skin picture), rgb its fill (Colors.fill) */
     void button(Canvas c, String id, float x, float y, float r, String label, boolean shoulder, boolean held, int rgb) {
+        if (skinned()) {   // a style's picture: 2r wide, as high as its shape; its pressed picture glows instead of sinking
+            float a = PadSkin.aspect(skin, id), w = (a > 2 ? 3f : 2f) * r;   // Select / Start: wider than their round touch area, so the words stay readable
+            if (picture(c, PadSkin.button(skin, id, held), x, y, w, w / a)) return;
+        }
         if (held) r *= 0.94f;   // a pressed button sinks a little
         base(rgb, held);
         if (shoulder) {
@@ -93,6 +117,19 @@ final class ControlsPainter {
     /** The D-pad: a disc with four bold arrows, or (cross) a "+" of four arms reaching r, an arrow in each; held: up, right, down, left as pressed now (a
      *  diagonal lights two). A skin's pictures go before either */
     void dpad(Canvas c, float x, float y, float r, boolean[] held, int rgb, boolean cross) {
+        if (skinned()) {
+            if (cross) {   // the whole cross, one picture per state (diagonals included)
+                if (picture(c, PadSkin.dpadFull(held[0], held[1], held[2], held[3]), x, y, 2 * r, 2 * r)) return;
+            } else {       // four separate arms around the middle
+                float s = PadSkin.ARM * r, m = PadSkin.ARM_AT * r;
+                boolean all = true;
+                for (int k = 0; k < 4 && all; k++) all = art.get(PadSkin.dpadArm(k, held[k]), Math.round(s)) != null;
+                if (all) {
+                    for (int k = 0; k < 4; k++) { float[] o = rot(0, -m, k); picture(c, PadSkin.dpadArm(k, held[k]), x + o[0], y + o[1], s, s); }
+                    return;
+                }
+            }
+        }
         if (cross) { cross(c, x, y, r, held, rgb); return; }
         base(rgb, false);
         c.drawCircle(x, y, r, fill);
@@ -153,6 +190,12 @@ final class ControlsPainter {
     /** A stick: its base and a large knob with light from above, moved by (sx, sy) of -1..1 (up positive), white while held */
     void stick(Canvas c, String id, float x, float y, float r, float sx, float sy, int rgb) {
         boolean held = sx != 0 || sy != 0;
+        if (skinned() && art.get(PadSkin.stickBase(), Math.round(2 * r)) != null && art.get(PadSkin.stickCap(held), Math.round(2 * r * PadSkin.CAP)) != null) {
+            picture(c, PadSkin.stickBase(), x, y, 2 * r, 2 * r);
+            float k = 2 * r * PadSkin.CAP;
+            picture(c, PadSkin.stickCap(held), x + sx * r * PadSkin.TRAVEL, y - sy * r * PadSkin.TRAVEL, k, k);
+            return;
+        }
         float kr = r * 0.52f, kx = x + sx * r * 0.5f, ky = y - sy * r * 0.5f, a = 0.95f * clear();
         base(rgb, false);
         fill.setColor(argb(fillA(rgb) * 0.7f, rgb == NONE ? DARK : rgb));

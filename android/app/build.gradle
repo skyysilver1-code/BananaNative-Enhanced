@@ -40,8 +40,11 @@ if (nxVersion.endsWith('-preview') && nxReleaseKind && nxReleaseKind != 'preview
 if (nxReleaseKind == 'preview' && !nxVersion.endsWith('-preview')) throw new GradleException("nxReleaseKind=preview needs an nxVersion ending in -preview, not $nxVersion")
 def nxVersionCode = providers.gradleProperty('nxVersionCode').getOrElse('1') as int
 def signStore = System.getenv('NX_SIGN_STORE'), signAlias = System.getenv('NX_SIGN_ALIAS'), signPass = System.getenv('NX_SIGN_PASS')
-if (nxLive && !(signStore && signAlias && signPass && new File(signStore).isFile()))
-    throw new GradleException('nxLive needs the release key: NX_SIGN_STORE (an existing keystore), NX_SIGN_ALIAS and NX_SIGN_PASS')
+// -PnxSigned=true (Enhanced fork): a test app signed with the key the environment names, as the release is, instead of the build machine's debug key, so each
+// release installs over the one before it. The fork's CI passes it with its key from the repository's Actions secrets; the key never lives in this repository
+def nxSigned = nxLive || providers.gradleProperty('nxSigned').getOrElse('false') == 'true'
+if (nxSigned && !(signStore && signAlias && signPass && new File(signStore).isFile()))
+    throw new GradleException((nxLive ? 'nxLive' : 'nxSigned') + ' needs the signing key: NX_SIGN_STORE (an existing keystore), NX_SIGN_ALIAS and NX_SIGN_PASS')
 // -PnxMinSdk=31 lowers the APK's minSdk from 33 to 31 (Android 12/12L) for an experimental test build (internal android12 note); the default stays 33. Only 31..33 are accepted.
 def nxMinSdk = (providers.gradleProperty('nxMinSdk').getOrElse('33') as int)
 if (nxMinSdk < 31 || nxMinSdk > 33) throw new GradleException("nxMinSdk must be 31, 32 or 33, not $nxMinSdk")
@@ -360,14 +363,14 @@ android {
         debug { manifest.srcFile 'src/ondevice/AndroidManifest.xml' }
     }
     signingConfigs {
-        if (nxLive) live { storeFile file(signStore); storePassword signPass; keyAlias signAlias; keyPassword signPass }
+        if (nxSigned) live { storeFile file(signStore); storePassword signPass; keyAlias signAlias; keyPassword signPass }
     }
     buildTypes {
         debug { jniDebuggable true }
         release {
             minifyEnabled false
             debuggable !nxLive       // bring-up builds: run-as and the app's files stay reachable over adb; the release is not debuggable
-            signingConfig nxLive ? signingConfigs.live : signingConfigs.debug
+            signingConfig nxSigned ? signingConfigs.live : signingConfigs.debug
         }
     }
     externalNativeBuild {

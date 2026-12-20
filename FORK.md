@@ -30,6 +30,23 @@ or their fingerprints. Use the upstream desktop release for desktop packing;
 this fork's preview targets on-device preparation. Existing shader caches may
 need rebuilding with the new chain. No translator integrity check was removed.
 
+## Button styles
+
+Settings › On-screen controls look (and the in-game Controls panel) has a Button style row: Default (the vector look), Xbox, Xbox with the classic
+Back / Start, or PlayStation. The pictures are in `android/app/src/main/assets/padskin/` (supplied by the fork's owner for this project); `PadSkin.java`
+maps each control to its picture and `PadSkinArt.java` loads them. Face buttons follow position, as a physical pad does on a Switch game: the right button
+(the game's A) shows Xbox B / Circle, the bottom one (B) Xbox A / Cross. The Cross D-pad setting draws the whole D-pad (with diagonals); off, four separate
+arms. `test_android_peanuts_pad.py` checks the mapping and that every picture named is shipped.
+
+## Signing and versions
+
+From v0.1.4-preview every release is signed with one permanent key (certificate SHA-256
+`e48e4559eb0a1fbbe80930e96ca5f52e09846f3f42d5f0e147be93f2a424398f`), so each release installs over the one before it. The key is kept only in the
+repository's Actions secrets `ENHANCED_KEYSTORE_B64` and `ENHANCED_KEYSTORE_PASSWORD` and in the owner's offline backup, never in the repository; the
+workflow builds nothing without them and checks the APK's certificate against the one above. Releases up to v0.1.3-preview were signed with throwaway
+CI debug keys, so v0.1.4-preview needs one uninstall and reinstall (after a save backup). The version and its code come from
+`android/enhanced-release.txt`; raising them there and pushing builds and releases the next preview.
+
 ## Upstream and licensing
 
 - BananaNative (official upstream): https://git.eden-emu.dev/Wick3dPhant0m/BananaNative, base commit `03effde76d07cdda34e9a2afffc1b47e9e0a52d3`.
